@@ -11,7 +11,7 @@ from .runner import Runner
 from .task import Direction, Task
 
 PACKAGE_NAME = __name__.split(".", 1)[0]
-CLI_NAME = "autotrials"
+CLI_NAME = "autoclimb"
 TEMPLATE_DIR = Path(__file__).resolve().parent / "template"
 
 

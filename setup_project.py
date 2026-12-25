@@ -12,9 +12,9 @@ import subprocess
 import sys
 from pathlib import Path
 
-SOURCE_PKG = "autotrials"
-SOURCE_DIST = "autotrials"
-SOURCE_CLI = "autotrials"
+SOURCE_PKG = "autoclimb"
+SOURCE_DIST = "autoclimb"
+SOURCE_CLI = "autoclimb"
 
 _FORBIDDEN_CLI_NAMES = {
     "ar",

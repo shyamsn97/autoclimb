@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from autotrials.task import (
+from autoclimb.task import (
     Task,
     check_evolve_blocks,
     check_syntax,

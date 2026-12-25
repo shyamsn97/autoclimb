@@ -3,7 +3,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "autotrials"
+name = "autoclimb"
 version = "0.1.0"
 description = "Clean, stdlib-only autoresearch template with an immutable archive and first-class external harness support."
 readme = "README.md"
@@ -13,7 +13,7 @@ authors = [{ name = "Shyam Sudhakaran" }]
 dependencies = []
 
 [project.scripts]
-autotrials = "autotrials.cli:main"
+autoclimb = "autoclimb.cli:main"
 
 [dependency-groups]
 dev = [
@@ -22,12 +22,12 @@ dev = [
 ]
 
 [tool.hatch.build.targets.wheel]
-packages = ["autotrials"]
+packages = ["autoclimb"]
 
 [tool.ruff]
 line-length = 100
 target-version = "py311"
-extend-exclude = ["autotrials/template"]
+extend-exclude = ["autoclimb/template"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]

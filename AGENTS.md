@@ -1,11 +1,11 @@
-# Repository Guide (`autotrials`)
+# Repository Guide (`autoclimb`)
 
 This repository is a clean, stdlib-only template for running archive-driven autoresearch with external coding harnesses (`codex exec`, `claude -p`, Cursor, OpenCode, etc.).
 
 ## Layout
-- `autotrials/` — Core Python library (`task.py`, `archive.py`, `runner.py`, `renders.py`, `scaffold.py`, `ui.py`, `cli.py`) and `autotrials/template/` (blueprints for tasks and run workspaces).
+- `autoclimb/` — Core Python library (`task.py`, `archive.py`, `runner.py`, `renders.py`, `scaffold.py`, `ui.py`, `cli.py`) and `autoclimb/template/` (blueprints for tasks and run workspaces).
 - `tasks/` — Reusable 3-file task definitions (`program.md`, `evaluate.py`, `<artifact>`). Ships with `tasks/example/` (2D strip rectangle packing, stdlib-only, <1s).
-- `runs/` — Gitignored self-contained run workspaces created by `autotrials init`. Never hand-edit files inside `runs/*/archive/`.
+- `runs/` — Gitignored self-contained run workspaces created by `autoclimb init`. Never hand-edit files inside `runs/*/archive/`.
 - `tests/` — Pytest suite covering the library, concurrency, scaffolding, UI API, and template renaming.
 
 ## Common Workflows
@@ -24,7 +24,7 @@ uv sync && uv run pytest
 
 ### 2. Create a new research task
 ```bash
-uv run autotrials new-task tasks/my_problem --direction maximize --budget 30
+uv run autoclimb new-task tasks/my_problem --direction maximize --budget 30
 ```
 Edit `tasks/my_problem/program.md`, `evaluate.py`, and `solution.py`:
 - Keep `evaluate.py` self-contained: implement `evaluate(candidate, output_dir, split="official") -> dict` (and optional fast `check(candidate) -> str | None`).
@@ -34,7 +34,7 @@ Edit `tasks/my_problem/program.md`, `evaluate.py`, and `solution.py`:
 
 ### 3. Initialize an isolated run workspace and launch any external harness
 ```bash
-uv run autotrials init runs/exp1 --task tasks/my_problem --budget 25
+uv run autoclimb init runs/exp1 --task tasks/my_problem --budget 25
 cd runs/exp1
 ./run.sh codex
 # or: claude -p "Read AGENTS.md and program.md and run autoresearch."
@@ -46,13 +46,13 @@ Preflight is automatic (`submit --check` to check only). Findings go in `notes.m
 
 The supervisor watches runs from the repo root in a second terminal:
 ```bash
-uv run autotrials ui runs/
+uv run autoclimb ui runs/
 ```
 
 ### 4. Verify and promote a winning solution after search
 ```bash
-uv run autotrials holdout best --run runs/exp1
-uv run autotrials export best tasks/my_problem/solution.py --run runs/exp1 --force
+uv run autoclimb holdout best --run runs/exp1
+uv run autoclimb export best tasks/my_problem/solution.py --run runs/exp1 --force
 ```
 
 ## Development Checks

@@ -1,4 +1,4 @@
-"""Module entrypoint for `python3 -m autotrials`."""
+"""Module entrypoint for `python3 -m autoclimb`."""
 
 from .cli import main
 

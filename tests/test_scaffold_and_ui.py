@@ -15,11 +15,11 @@ from urllib.request import urlopen
 
 import pytest
 
-from autotrials.archive import Archive
-from autotrials.cli import main as cli_main
-from autotrials.runner import Runner
-from autotrials.scaffold import init_run, new_task
-from autotrials.ui import discover_runs, make_handler, read_run_payload, read_trial_payload
+from autoclimb.archive import Archive
+from autoclimb.cli import main as cli_main
+from autoclimb.runner import Runner
+from autoclimb.scaffold import init_run, new_task
+from autoclimb.ui import discover_runs, make_handler, read_run_payload, read_trial_payload
 
 
 def test_new_task_and_init_run(tmp_path: Path) -> None:
@@ -211,7 +211,7 @@ def test_setup_project_sanitizes_and_self_deletes(template_copy: Path) -> None:
 
     # Self-deleted, moved package, updated pyproject.toml
     assert not (copy_dir / "setup_project.py").exists()
-    assert not (copy_dir / "autotrials").exists()
+    assert not (copy_dir / "autoclimb").exists()
     assert (copy_dir / "auto_name" / "cli.py").is_file()
 
     pyproject = (copy_dir / "pyproject.toml").read_text(encoding="utf-8")
@@ -234,7 +234,7 @@ def test_setup_project_sanitizes_and_self_deletes(template_copy: Path) -> None:
     assert init_proc.returncode == 0, init_proc.stderr
     agents_md = (run_out / "AGENTS.md").read_text(encoding="utf-8")
     assert "auto-name submit" in agents_md
-    assert "autotrials" not in agents_md
+    assert "autoclimb" not in agents_md
 
     # Full pytest suite passes inside the freshly set-up repo!
     test_proc = subprocess.run(

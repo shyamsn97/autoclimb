@@ -5,7 +5,7 @@ from __future__ import annotations
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from autotrials.archive import (
+from autoclimb.archive import (
     Archive,
     format_archive,
     format_diff,
@@ -14,8 +14,8 @@ from autotrials.archive import (
     per_case_stats,
     sample_parents,
 )
-from autotrials.runner import Runner
-from autotrials.scaffold import init_run
+from autoclimb.runner import Runner
+from autoclimb.scaffold import init_run
 
 
 def _make_synthetic_task(

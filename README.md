@@ -1,4 +1,6 @@
-# autotrials
+# autoclimb
+
+**Give coding agents a task, a score, and an archive. Let them climb.**
 
 A clean, stdlib-only GitHub template for **autoresearch with external coding harnesses** (`codex exec`, `claude -p`, Cursor, OpenCode, etc.).
 
@@ -32,7 +34,7 @@ uv sync && uv run pytest
 ### 2. Initialize a run on the built-in example task
 
 ```bash
-uv run autotrials init runs/exp1 --task tasks/example --budget 20
+uv run autoclimb init runs/exp1 --task tasks/example --budget 20
 ```
 
 This creates a completely self-contained workspace under `runs/exp1/` containing:
@@ -62,11 +64,11 @@ claude -p "Read AGENTS.md and program.md and run autoresearch."
 
 ```bash
 # In a second terminal at the repo root (scores, lineage, previews, diffs, notes):
-uv run autotrials ui runs/
+uv run autoclimb ui runs/
 
 # After search stops, run held-out verification and export the winner:
-uv run autotrials holdout best --run runs/exp1
-uv run autotrials export best tasks/example/best_solution.py --run runs/exp1
+uv run autoclimb holdout best --run runs/exp1
+uv run autoclimb export best tasks/example/best_solution.py --run runs/exp1
 ```
 
 ---
@@ -74,7 +76,7 @@ uv run autotrials export best tasks/example/best_solution.py --run runs/exp1
 ## Creating Your Own Task
 
 ```bash
-uv run autotrials new-task tasks/my_problem --direction maximize --budget 30
+uv run autoclimb new-task tasks/my_problem --direction maximize --budget 30
 ```
 
 Every task is just **3 files** in `tasks/<name>/`:
@@ -95,7 +97,7 @@ def render(candidate, output_dir, render_dir):
     return {"Packing": "layout.png"}
 ```
 
-`autotrials render best` runs the hook on disposable copies of the candidate and
+`autoclimb render best` runs the hook on disposable copies of the candidate and
 its official outputs. Return labels mapped to plain filenames in `render_dir`
 (PNG, JPEG, WebP, GIF, MP4 or WebM). The UI's **Renders** tab reads the cache;
 it never runs task code. Use `--force` to refresh. Rendering costs no trials and
@@ -125,14 +127,14 @@ harness directly as shown above.
 **Research agent:** run these from the workspace, or pass `--run DIR`. Only
 official submissions spend budget. Write findings directly in `notes.md`.
 
-- `autotrials status` — budget used/remaining, best ref & score, valid/failed/rejected counts
-- `autotrials archive` — leaderboard, children count, and (when `per_case` is returned) **unique case wins, archive oracle gap, and top complementary crossover pairs**
-- `autotrials sample --k 2` — sample parents via DGM `score_child_prop` (`--strategy dgm|greedy|diverse`)
-- `autotrials archive <ref>` — inspect one trial's metrics, errors and weakest cases; `autotrials archive --failed` lists repair candidates
-- `autotrials diff <ref_a> <ref_b>` — unified code diff + per-case gains & regressions
-- `autotrials checkout best work/idea` — prints the writable path. Each checkout under `work/` remembers the exact parent ID.
-- `autotrials submit work/idea/solution.py --hypothesis "Place wide pieces first"` — automatic preflight, then official grading. Use `--parent e001,e002` for combinations and `--author` for parallel workers. `autotrials submit --check [path]` runs only preflight. Rejections are free; failed evaluations count.
-- `autotrials render <ref>` — generate or reuse saved previews
+- `autoclimb status` — budget used/remaining, best ref & score, valid/failed/rejected counts
+- `autoclimb archive` — leaderboard, children count, and (when `per_case` is returned) **unique case wins, archive oracle gap, and top complementary crossover pairs**
+- `autoclimb sample --k 2` — sample parents via DGM `score_child_prop` (`--strategy dgm|greedy|diverse`)
+- `autoclimb archive <ref>` — inspect one trial's metrics, errors and weakest cases; `autoclimb archive --failed` lists repair candidates
+- `autoclimb diff <ref_a> <ref_b>` — unified code diff + per-case gains & regressions
+- `autoclimb checkout best work/idea` — prints the writable path. Each checkout under `work/` remembers the exact parent ID.
+- `autoclimb submit work/idea/solution.py --hypothesis "Place wide pieces first"` — automatic preflight, then official grading. Use `--parent e001,e002` for combinations and `--author` for parallel workers. `autoclimb submit --check [path]` runs only preflight. Rejections are free; failed evaluations count.
+- `autoclimb render <ref>` — generate or reuse saved previews
 
 ---
 
@@ -140,7 +142,7 @@ official submissions spend budget. Write findings directly in `notes.md`.
 
 ```text
 ./
-├── autotrials/               # Stdlib-only library
+├── autoclimb/                # Stdlib-only library
 │   ├── task.py                 # Frontmatter, Task contract, safe snapshot & SHA-256 digest
 │   ├── archive.py              # Immutable store, unified diffs, DGM sampling, per_case oracle
 │   ├── runner.py               # File-locked commits, eval slots, disposable hook inputs
