@@ -1,0 +1,37 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "autotrials"
+version = "0.1.0"
+description = "Clean, stdlib-only autoresearch template with an immutable archive and first-class external harness support."
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.11"
+authors = [{ name = "Shyam Sudhakaran" }]
+dependencies = []
+
+[project.scripts]
+autotrials = "autotrials.cli:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+    "ruff>=0.8",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["autotrials"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+extend-exclude = ["autotrials/template"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+ignore = ["E501"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
