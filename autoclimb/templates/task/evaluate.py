@@ -1,10 +1,11 @@
 """Task evaluator for `{name}`.
 
-Implement `evaluate(candidate, output_dir, split="official") -> dict`.
-Optionally implement `check(candidate) -> str | None` for fast free pre-flight gating.
+Only evaluate() is required. Return Result.failure("reason") for invalid solutions.
 For `{cli} render`, save evidence in output_dir during evaluation, then add:
 
-    def render(candidate, output_dir, render_dir):
+    from autoclimb import RenderFiles
+
+    def render(candidate: Path, output_dir: Path, render_dir: Path) -> RenderFiles:
         # Read saved results; write media into render_dir without rescoring.
         draw_preview(output_dir, render_dir / "preview.png")
         return {{"Preview": "preview.png"}}
@@ -12,21 +13,19 @@ For `{cli} render`, save evidence in output_dir during evaluation, then add:
 Images (PNG/JPEG/WebP/GIF) and videos (MP4/WebM) are supported. Import
 optional graphics libraries inside render() so they aren't needed for grading.
 
-Remote GPU / Modal tip:
-    You do not need a framework deployer to evaluate on Modal or a remote cluster.
-    Inside `evaluate()`, read `candidate.read_text()` (or sync the dir), call
-    `modal.Function.from_name("my-app", "score_fn").remote(source)`, save any
-    returned artifacts into `output_dir`, and return the standard result dict below.
+For remote scoring, call your service inside evaluate() and return a Result.
 """
 
 from __future__ import annotations
 
 import importlib.util
 from pathlib import Path
-from typing import Any
+from types import ModuleType
+
+from autoclimb import Result, Split
 
 
-def _load_module(candidate: Path):
+def _load_module(candidate: Path) -> ModuleType:
     spec = importlib.util.spec_from_file_location("_candidate", candidate)
     if spec is None or spec.loader is None:
         raise ImportError(f"Could not load module from {{candidate}}")
@@ -46,8 +45,8 @@ def check(candidate: Path) -> str | None:
     return None
 
 
-def evaluate(candidate: Path, output_dir: Path, split: str = "official") -> dict[str, Any]:
-    """Grade `candidate` and return `{{correct, score, metrics, per_case}}` or `{{correct: False, error}}`."""
+def evaluate(candidate: Path, output_dir: Path, split: Split = "official") -> Result:
+    """Maximize negative absolute error against x squared."""
     mod = _load_module(candidate)
     cases = [0.0, 1.0, 2.0, 3.0] if split == "official" else [0.5, 1.5, 2.5, 3.5]
 
@@ -58,9 +57,8 @@ def evaluate(candidate: Path, output_dir: Path, split: str = "official") -> dict
         per_case[f"case_{{idx}}"] = -abs(y - (x * x))
 
     score = sum(per_case.values()) / len(per_case)
-    return {{
-        "correct": True,
-        "score": round(score, 6),
-        "metrics": {{"min_case": round(min(per_case.values()), 6)}},
-        "per_case": per_case,
-    }}
+    return Result.success(
+        score=round(score, 6),
+        metrics={{"min_case": round(min(per_case.values()), 6)}},
+        per_case=per_case,
+    )

@@ -5,12 +5,15 @@ build-backend = "hatchling.build"
 [project]
 name = "autoclimb"
 version = "0.1.0"
-description = "Clean, stdlib-only autoresearch template with an immutable archive and first-class external harness support."
+description = "Archive-driven autoresearch with external coding harnesses and an optional Gradio dashboard."
 readme = "README.md"
 license = { file = "LICENSE" }
 requires-python = ">=3.11"
 authors = [{ name = "Shyam Sudhakaran" }]
 dependencies = []
+
+[project.optional-dependencies]
+ui = ["gradio>=6.34,<7"]
 
 [project.scripts]
 autoclimb = "autoclimb.cli:main"
@@ -27,7 +30,7 @@ packages = ["autoclimb"]
 [tool.ruff]
 line-length = 100
 target-version = "py311"
-extend-exclude = ["autoclimb/template"]
+extend-exclude = ["autoclimb/templates"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]

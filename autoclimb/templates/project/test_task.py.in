@@ -1,0 +1,13 @@
+from pathlib import Path
+
+from autoclimb import Result
+
+from {package}.cli import project
+
+
+def test_starter_contract(tmp_path: Path) -> None:
+    experiment = project.init(tmp_path / "smoke")
+    starter = experiment.archive.get("starter")
+    assert isinstance(starter.result, Result)
+    assert starter.valid and starter.score is not None
+    assert experiment.archive.state().evals_used == 0

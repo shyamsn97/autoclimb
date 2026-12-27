@@ -1,0 +1,26 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "{dist}"
+version = "0.1.0"
+description = {description}
+{authors}readme = "README.md"
+requires-python = ">=3.11"
+dependencies = ["autoclimb=={version}"]
+
+[project.optional-dependencies]
+ui = ["autoclimb[ui]=={version}"]
+
+[project.scripts]
+{cli} = "{package}.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["{package}"]
+
+[tool.uv.sources]
+autoclimb = {source}
+
+[dependency-groups]
+dev = ["pytest>=8"]

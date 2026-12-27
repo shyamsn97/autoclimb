@@ -9,10 +9,12 @@ import struct
 import time
 import zlib
 from pathlib import Path
-from typing import Any
+from types import ModuleType
+
+from autoclimb import RenderFiles, Result, Split
 
 
-def _load_module(candidate: Path):
+def _load_module(candidate: Path) -> ModuleType:
     spec = importlib.util.spec_from_file_location("_rect_pack_cand", candidate)
     if spec is None or spec.loader is None:
         raise ImportError(f"Could not load candidate module: {candidate}")
@@ -21,7 +23,7 @@ def _load_module(candidate: Path):
     return mod
 
 
-def _make_instances(split: str) -> dict[str, tuple[int, list[tuple[int, int]]]]:
+def _make_instances(split: Split) -> dict[str, tuple[int, list[tuple[int, int]]]]:
     offset = 0 if split == "official" else 10_000
 
     def rng(i: int) -> random.Random:
@@ -63,7 +65,7 @@ def _make_instances(split: str) -> dict[str, tuple[int, list[tuple[int, int]]]]:
 def _verify_packing(
     bin_width: int,
     items: list[tuple[int, int]],
-    placements: Any,
+    placements: object,
 ) -> tuple[float | None, str | None]:
     if not isinstance(placements, (list, tuple)) or len(placements) != len(items):
         return None, f"expected {len(items)} placements, got {type(placements).__name__}"
@@ -117,10 +119,10 @@ def check(candidate: Path) -> str | None:
     return err
 
 
-def evaluate(candidate: Path, output_dir: Path, split: str = "official") -> dict[str, Any]:
+def evaluate(candidate: Path, output_dir: Path, split: Split = "official") -> Result:
     """Evaluate `pack()` across 8 deterministic strip-packing instances."""
     if split not in ("official", "held_out"):
-        return {"correct": False, "error": f"unknown split: {split}"}
+        return Result.failure(f"unknown split: {split}")
     mod = _load_module(candidate)
     instances = _make_instances(split)
     per_case: dict[str, float] = {}
@@ -131,26 +133,25 @@ def evaluate(candidate: Path, output_dir: Path, split: str = "official") -> dict
         placements = mod.pack(bin_width, list(items))
         eff, err = _verify_packing(bin_width, items, placements)
         if err is not None or eff is None:
-            return {"correct": False, "error": f"instance '{name}': {err}"}
+            return Result.failure(f"instance '{name}': {err}")
         per_case[name] = round(eff, 4)
         layouts[name] = (bin_width, items, placements, per_case[name])
 
     elapsed_ms = round((time.monotonic() - t0) * 1000.0, 2)
     (output_dir / "layouts.json").write_text(json.dumps(layouts), encoding="utf-8")
     score = sum(per_case.values()) / len(per_case)
-    return {
-        "correct": True,
-        "score": round(score, 4),
-        "metrics": {
+    return Result.success(
+        score=round(score, 4),
+        metrics={
             "min_eff": round(min(per_case.values()), 4),
             "max_eff": round(max(per_case.values()), 4),
             "elapsed_ms": elapsed_ms,
         },
-        "per_case": per_case,
-    }
+        per_case=per_case,
+    )
 
 
-def render(candidate: Path, output_dir: Path, render_dir: Path) -> dict[str, str]:
+def render(candidate: Path, output_dir: Path, render_dir: Path) -> RenderFiles:
     """Draw the exact graded layouts, weakest first, without rerunning pack()."""
     layouts = json.loads((output_dir / "layouts.json").read_text(encoding="utf-8"))
     files = {}

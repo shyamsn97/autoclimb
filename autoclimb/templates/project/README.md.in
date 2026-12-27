@@ -1,0 +1,45 @@
+# {dist}
+
+{summary}
+
+Define the objective in `tasks/{task}/program.md`, grade it in `evaluate.py`,
+and put the starter in `solution.py`. The included `solve(x)` task is a small
+working example you can replace.
+
+Only `evaluate(candidate: Path, output_dir: Path, split: Split = "official") -> Result`
+is required. Import `Result` and `Split` from `autoclimb`. Return
+`Result.success(score, metrics=..., per_case=...)` or `Result.failure(reason)`.
+`check(candidate: Path) -> str | None` optionally rejects invalid candidates for free.
+The included test grades your starter in a temporary run; if you switch to remote
+grading, it will call that service too.
+
+```bash
+uv sync
+uv run pytest
+uv run {cli} init runs/first
+codex exec -C runs/first --sandbox workspace-write "Run autoresearch."
+```
+
+Use any coding agent in `runs/first` instead of Codex. Monitor in another terminal:
+
+```bash
+uv run --extra ui {cli} ui runs/
+```
+
+For previews, define `render(candidate, output_dir, render_dir) -> RenderFiles` in `evaluate.py`.
+Write images or videos to `render_dir` and return a mapping such as
+`{{"Replay": "replay.mp4"}}`. Run `uv run {cli} render best --run runs/first`
+to cache them without spending budget. The dashboard only reads the cache.
+
+Customize `Dashboard` in `{package}/cli.py` with `title`, `accent`, `columns`,
+`refresh_s`, or `panel`. A panel is a function that takes the selected `Trial`
+and creates Gradio components. Import Gradio inside that function.
+
+After the search:
+
+```bash
+uv run {cli} holdout best --run runs/first
+uv run {cli} export best winner.py --run runs/first
+```
+
+Autoclimb provides the CLI and archive. `pyproject.toml` pins the engine source.

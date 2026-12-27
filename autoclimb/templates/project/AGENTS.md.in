@@ -1,0 +1,8 @@
+# {dist}
+
+- Edit `tasks/{task}/` to change the benchmark. Run `uv run pytest` to check the task.
+- Start a fresh workspace with `uv run {cli} init runs/first`.
+- Conduct research inside that workspace following its own `AGENTS.md` and `program.md`.
+- Never hand-edit archives. Use `uv run --extra ui {cli} ui runs/` to monitor experiments.
+- Customize the dashboard in `{package}/cli.py`. Keep task-specific `render` in `evaluate.py`.
+- Keep project-specific dependencies here. The shared engine is an installed dependency.

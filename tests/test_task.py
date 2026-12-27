@@ -6,15 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from autoclimb.task import (
-    Task,
-    check_evolve_blocks,
-    check_syntax,
-    digest,
-    parse_frontmatter,
-    render_frontmatter,
-    snapshot,
-)
+from autoclimb.core.artifact import check_evolve_blocks, check_syntax, digest, snapshot
+from autoclimb.core.task import Task, parse_frontmatter, render_frontmatter
 
 
 def test_frontmatter_roundtrip() -> None:

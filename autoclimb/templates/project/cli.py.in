@@ -1,0 +1,9 @@
+from autoclimb import Dashboard, Project
+
+project = Project(
+    name="{cli}",
+    default_task="tasks/{task}",
+    package="{package}",
+    dashboard=Dashboard(title="{dist}"),
+)
+main = project.main

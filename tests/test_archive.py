@@ -1,21 +1,15 @@
-"""Tests for Archive, Runner, DGM sampling, per-case complementarity, and parallel submissions."""
+"""Tests for FileArchive, Experiment, DGM sampling, per-case complementarity, and parallel submissions."""
 
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from autoclimb.archive import (
-    Archive,
-    format_archive,
-    format_diff,
-    format_info,
-    format_notes,
-    per_case_stats,
-    sample_parents,
-)
-from autoclimb.runner import Runner
-from autoclimb.scaffold import init_run
+import pytest
+
+from autoclimb import Experiment, FileArchive, Rejected, Trial, init_run, sample
+from autoclimb.archive import per_case_stats
+from autoclimb.formatting import format_archive, format_diff, format_info
 
 
 def _make_synthetic_task(
@@ -40,6 +34,7 @@ def _make_synthetic_task(
             body = "A = 1.0\nB = 1.0\n"
         (task_dir / artifact).write_text(body, encoding="utf-8")
         (task_dir / "evaluate.py").write_text(
+            "from autoclimb import Result\n"
             "import importlib.util\n"
             "from pathlib import Path\n\n"
             "def _load(p: Path):\n"
@@ -55,11 +50,11 @@ def _make_synthetic_task(
             "def evaluate(candidate: Path, output_dir: Path, split: str = 'official'):\n"
             "    m = _load(candidate)\n"
             "    if getattr(m, 'CRASH', False):\n"
-            "        return {'correct': False, 'error': 'RuntimeError: boom'}\n"
+            "        return Result.failure('RuntimeError: boom')\n"
             "    a, b = float(m.A), float(m.B)\n"
             "    if split == 'held_out':\n"
-            "        return {'correct': True, 'score': (a + b) / 2.0, 'metrics': {'split': 'held_out'}}\n"
-            "    return {'correct': True, 'score': (a + b) / 2.0, 'metrics': {'a': a, 'b': b}, 'per_case': {'c1': a, 'c2': b}}\n",
+            "        return Result.success((a + b) / 2.0, metrics={'split': 'held_out'})\n"
+            "    return Result.success((a + b) / 2.0, metrics={'a': a, 'b': b}, per_case={'c1': a, 'c2': b})\n",
             encoding="utf-8",
         )
     else:
@@ -67,13 +62,14 @@ def _make_synthetic_task(
         art_dir.mkdir(parents=True, exist_ok=True)
         (art_dir / "vals.py").write_text("VAL = 1.0\n", encoding="utf-8")
         (task_dir / "evaluate.py").write_text(
+            "from autoclimb import Result\n"
             "import importlib.util\n"
             "from pathlib import Path\n\n"
             "def evaluate(candidate: Path, output_dir: Path, split: str = 'official'):\n"
             "    s = importlib.util.spec_from_file_location('v', candidate / 'vals.py')\n"
             "    m = importlib.util.module_from_spec(s)\n"
             "    s.loader.exec_module(m)\n"
-            "    return {'correct': True, 'score': float(m.VAL), 'metrics': {}}\n",
+            "    return Result.success(float(m.VAL))\n",
             encoding="utf-8",
         )
     return task_dir
@@ -82,22 +78,21 @@ def _make_synthetic_task(
 def test_full_lifecycle_complementarity_and_free_rejections(tmp_path: Path) -> None:
     task_dir = _make_synthetic_task(tmp_path / "task", budget=5, evolve_block=True)
     run_dir = tmp_path / "run1"
-    info = init_run(run_dir, task_dir=task_dir)
-    assert info["baseline"]["id"] == "e000"
-    assert info["baseline"]["score"] == 1.0
-
-    runner = Runner(run_dir)
-    arc = Archive(run_dir)
-    assert arc.status()["evals_used"] == 0
-    assert arc.status()["evals_remaining"] == 5
+    exp = init_run(run_dir, task_dir=task_dir)
+    arc = exp.archive
+    assert arc.best.id == "e000"
+    assert arc.best.score == 1.0
+    assert arc.status().evals_used == 0
+    assert arc.status().evals_remaining == 5
 
     # Archived snapshot is read-only
     assert (arc.artifact_path("e000").stat().st_mode & 0o222) == 0
 
     # Duplicate rejected for free
-    dup = runner.submit(run_dir / "solution.py", parents=["e000"], hypothesis="dup")
-    assert dup["ok"] is False and dup["rejected"] == "duplicate"
-    assert arc.status()["evals_used"] == 0
+    with pytest.raises(Rejected) as rejection:
+        exp.submit(run_dir / "solution.py", parents=["e000"], hypothesis="dup")
+    assert rejection.value.reason == "duplicate"
+    assert arc.status().evals_used == 0
 
     # Immutable region edit rejected for free
     bad_imm = run_dir / "work" / "imm.py"
@@ -105,9 +100,10 @@ def test_full_lifecycle_complementarity_and_free_rejections(tmp_path: Path) -> N
         "IMMUTABLE = 99\n# EVOLVE-BLOCK-START\nA = 2.0\nB = 2.0\n# EVOLVE-BLOCK-END\n",
         encoding="utf-8",
     )
-    rej_imm = runner.submit(bad_imm, parents=["e000"], hypothesis="bad imm")
-    assert rej_imm["ok"] is False and rej_imm["rejected"] == "immutable_region"
-    assert arc.status()["evals_used"] == 0
+    with pytest.raises(Rejected) as rejection:
+        exp.submit(bad_imm, parents=["e000"], hypothesis="bad imm")
+    assert rejection.value.reason == "immutable_region"
+    assert arc.status().evals_used == 0
 
     # Custom check() rejection is free
     bad_chk = run_dir / "work" / "neg.py"
@@ -115,10 +111,12 @@ def test_full_lifecycle_complementarity_and_free_rejections(tmp_path: Path) -> N
         "IMMUTABLE = 1\n# EVOLVE-BLOCK-START\nA = -5.0\nB = 2.0\n# EVOLVE-BLOCK-END\n",
         encoding="utf-8",
     )
-    assert runner.check(bad_chk)["ok"] is False
-    rej_chk = runner.submit(bad_chk, parents=["e000"], hypothesis="neg")
-    assert rej_chk["ok"] is False and rej_chk["rejected"] == "check_failed"
-    assert arc.status()["evals_used"] == 0
+    with pytest.raises(Rejected, match="A must be"):
+        exp.check(bad_chk)
+    with pytest.raises(Rejected) as rejection:
+        exp.submit(bad_chk, parents=["e000"], hypothesis="neg")
+    assert rejection.value.reason == "check_failed"
+    assert arc.status().evals_used == 0
 
     # Checkout into writable work/w0 and submit specialist A (c1=5, c2=1 -> 3.0)
     w0 = arc.checkout("e000", run_dir / "work" / "w0")
@@ -127,8 +125,8 @@ def test_full_lifecycle_complementarity_and_free_rejections(tmp_path: Path) -> N
         "IMMUTABLE = 1\n# EVOLVE-BLOCK-START\nA = 5.0\nB = 1.0\n# EVOLVE-BLOCK-END\n",
         encoding="utf-8",
     )
-    r1 = runner.submit(w0, parents=["e000"], hypothesis="boost c1", tags=["c1"])
-    assert r1["ok"] and r1["id"] == "e001" and r1["score"] == 3.0 and r1["new_best"]
+    r1 = exp.submit(w0, parents=["e000"], hypothesis="boost c1", tags=["c1"])
+    assert r1.id == "e001" and r1.score == 3.0 and arc.best == r1
 
     # Submit specialist B (c1=1, c2=5 -> 3.0)
     w1 = arc.checkout("e000", run_dir / "work" / "w1")
@@ -136,15 +134,15 @@ def test_full_lifecycle_complementarity_and_free_rejections(tmp_path: Path) -> N
         "IMMUTABLE = 1\n# EVOLVE-BLOCK-START\nA = 1.0\nB = 5.0\n# EVOLVE-BLOCK-END\n",
         encoding="utf-8",
     )
-    r2 = runner.submit(w1, parents=["e000"], hypothesis="boost c2", tags=["c2"])
-    assert r2["ok"] and r2["id"] == "e002" and r2["score"] == 3.0
+    r2 = exp.submit(w1, parents=["e000"], hypothesis="boost c2", tags=["c2"])
+    assert r2.id == "e002" and r2.score == 3.0
 
     # Complementarity should detect e001 x e002 -> oracle 5.0 (+2.0 over best single 3.0)
-    pc = per_case_stats(arc.load_trials(valid_only=True), "maximize")
+    pc = per_case_stats(arc.valid, "maximize")
     assert pc is not None
-    assert pc["oracle"] == 5.0
-    assert len(pc["pairs"]) == 1
-    assert {pc["pairs"][0]["a"].id, pc["pairs"][0]["b"].id} == {"e001", "e002"}
+    assert pc.oracle == 5.0
+    assert len(pc.pairs) == 1
+    assert {pc.pairs[0].a.id, pc.pairs[0].b.id} == {"e001", "e002"}
 
     # Crossover child combining both parents
     w2 = arc.checkout("e001", run_dir / "work" / "w2")
@@ -152,9 +150,9 @@ def test_full_lifecycle_complementarity_and_free_rejections(tmp_path: Path) -> N
         "IMMUTABLE = 1\n# EVOLVE-BLOCK-START\nA = 5.0\nB = 5.0\n# EVOLVE-BLOCK-END\n",
         encoding="utf-8",
     )
-    r3 = runner.submit(w2, parents=["e001", "e002"], hypothesis="crossover e001+e002")
-    assert r3["ok"] and r3["id"] == "e003" and r3["score"] == 5.0 and r3["new_best"]
-    assert r3["parents"] == ["e001", "e002"]
+    r3 = exp.submit(w2, parents=["e001", "e002"], hypothesis="crossover e001+e002")
+    assert r3.id == "e003" and r3.score == 5.0 and arc.best == r3
+    assert r3.parents == ("e001", "e002")
 
     # Failed submission consumes budget and logs error_type
     w3 = arc.checkout("e003", run_dir / "work" / "w3")
@@ -162,38 +160,36 @@ def test_full_lifecycle_complementarity_and_free_rejections(tmp_path: Path) -> N
         "IMMUTABLE = 1\n# EVOLVE-BLOCK-START\nA = 5.0\nB = 5.0\nCRASH = True\n# EVOLVE-BLOCK-END\n",
         encoding="utf-8",
     )
-    r4 = runner.submit(w3, parents=["e003"], hypothesis="crash test")
-    assert r4["ok"] and not r4["valid"] and r4["error_type"] == "RuntimeError"
+    r4 = exp.submit(w3, parents=["e003"], hypothesis="crash test")
+    assert not r4.valid and r4.result.error_type == "RuntimeError"
 
-    # Formatting, DGM sampling, notes, and holdout
+    # Formatting, DGM sampling, and holdout
     assert "e003*" in format_archive(run_dir)
     assert "Trial e003" in format_info(run_dir, "best")
     diff_out = format_diff(run_dir, "e001", "e003")
     assert "top gains" in diff_out and "c2" in diff_out
-    picks = sample_parents(run_dir, k=2, strategy="dgm", seed=42)
+    picks = sample(arc.valid, arc.direction, k=2, strategy="dgm", seed=42)
     assert len(picks) == 2
 
-    runner.add_note("Combining A and B solves both cases", ref="e003", author="w2")
-    assert "e003" in format_notes(run_dir)
-
-    ho = runner.holdout("best")
-    assert ho["correct"] and ho["score"] == 5.0
+    ho = exp.holdout("best")
+    assert ho.valid and ho.score == 5.0
 
 
 def test_minimize_direction_and_directory_artifact(tmp_path: Path) -> None:
-    task_dir = _make_synthetic_task(tmp_path / "dir_task", direction="minimize", artifact="src", budget=4)
+    task_dir = _make_synthetic_task(
+        tmp_path / "dir_task", direction="minimize", artifact="src", budget=4
+    )
     run_dir = tmp_path / "run_dir"
-    init_run(run_dir, task_dir=task_dir)
-    arc = Archive(run_dir)
-    runner = Runner(run_dir)
+    exp = init_run(run_dir, task_dir=task_dir)
+    arc = exp.archive
 
     dest = arc.checkout("e000", run_dir / "work" / "w0")
     assert dest.is_dir()
     (dest / "vals.py").write_text("VAL = 0.25\n", encoding="utf-8")
-    res = runner.submit(dest, parents=["e000"], hypothesis="lower loss")
-    assert res["ok"] and res["new_best"] and res["score"] == 0.25
+    res = exp.submit(dest, parents=["e000"], hypothesis="lower loss")
+    assert res == arc.best and res.score == 0.25
 
-    picks = sample_parents(run_dir, k=1, strategy="greedy")
+    picks = sample(arc.valid, arc.direction, k=1, strategy="greedy")
     assert picks[0][0].id == "e001"
 
 
@@ -202,30 +198,32 @@ def test_parallel_concurrent_submissions(tmp_path: Path) -> None:
     run_dir = tmp_path / "run_par"
     init_run(run_dir, task_dir=task_dir)
 
-    def worker(i: int) -> dict:
+    def worker(i: int) -> Trial:
         cand = run_dir / "work" / f"p{i}.py"
         cand.write_text(f"A = {i + 2}.0\nB = {i + 1}.0\n", encoding="utf-8")
-        return Runner(run_dir).submit(cand, parents=["e000"], hypothesis=f"worker {i}", author=f"w{i}")
+        return Experiment(run_dir).submit(
+            cand, parents=["e000"], hypothesis=f"worker {i}", author=f"w{i}"
+        )
 
     with ThreadPoolExecutor(max_workers=4) as pool:
         results = list(pool.map(worker, range(4)))
 
-    assert all(r["ok"] and r["valid"] for r in results)
-    ids = sorted(r["id"] for r in results)
+    assert all(r.valid for r in results)
+    ids = sorted(r.id for r in results)
     assert ids == ["e001", "e002", "e003", "e004"]
-    st = Archive(run_dir).status()
-    assert st["evals_used"] == 4
-    assert st["valid_count"] == 5  # e000 + 4 workers
-    assert st["best_score"] == 4.5
+    st = FileArchive(run_dir).status()
+    assert st.evals_used == 4
+    assert st.valid_count == 5  # e000 + 4 workers
+    assert st.best_score == 4.5
 
 
 def test_example_rect_packing_task(tmp_path: Path) -> None:
     repo = Path(__file__).resolve().parents[1]
     run_dir = tmp_path / "rect_run"
-    res = init_run(run_dir, task_dir=repo / "tasks" / "example", budget=3)
-    base_score = res["baseline"]["score"]
+    exp = init_run(run_dir, task_dir=repo / "tasks" / "example", budget=3)
+    base_score = exp.archive.best.score
     assert 35.0 < base_score < 85.0
-    assert len(res["baseline"]["per_case"]) == 8
+    assert len(exp.archive.best.result.per_case) == 8
 
     # Better heuristic: sort by descending max side + rotate wide
     cand = run_dir / "work" / "sorted_shelf.py"
@@ -248,7 +246,7 @@ def test_example_rect_packing_task(tmp_path: Path) -> None:
         "    return out\n",
         encoding="utf-8",
     )
-    sub = Runner(run_dir).submit(cand, parents=["e000"], hypothesis="sorted shelf heuristic")
-    assert sub["ok"] and sub["valid"] and sub["score"] > base_score
-    ho = Runner(run_dir).holdout("best")
-    assert ho["correct"] and ho["score"] > 50.0
+    sub = exp.submit(cand, parents=["e000"], hypothesis="sorted shelf heuristic")
+    assert sub.valid and sub.score > base_score
+    ho = exp.holdout("best")
+    assert ho.valid and ho.score > 50.0
