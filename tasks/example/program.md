@@ -33,4 +33,3 @@ def pack(bin_width: int, items: list[tuple[int, int]]) -> list[tuple[int, int, b
 ## Rules
 - Python stdlib only inside `solution.py` (no third-party packages, no I/O, no modifying `evaluate.py`).
 - Keep `pack()` deterministic (seed any RNG explicitly).
-- Good directions to explore: Best-Fit Decreasing, Skyline / Bottom-Left, MaxRects (BSSF / BAF / BL / contact-point scoring), Guillotine splits, rotation rules, multi-order portfolios, and fast local search / simulated annealing over item orderings.

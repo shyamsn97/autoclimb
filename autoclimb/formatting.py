@@ -91,16 +91,25 @@ def format_sample(
     k: int = 2,
     strategy: Strategy = "dgm",
     seed: int | None = None,
+    by: str | None = None,
 ) -> str:
     arc = FileArchive(run_dir)
-    picks = sample(arc.valid, arc.direction, k=k, strategy=strategy, seed=seed)
+    picks = sample(arc.valid, arc.direction, k=k, strategy=strategy, seed=seed, by=by)
     if not picks:
         return "Archive has no valid trials to sample from."
     lines = [f"Sampled {len(picks)} parent(s) via strategy={strategy}:"]
+    if strategy == "diverse":
+        if by is not None:
+            lines.append(f"Best per {by!r} value (trials missing this metric excluded).")
+        else:
+            lines.append("Shared case coverage; unfilled slots go to trials with fewer children.")
     for t, prob, ch in picks:
         par = ",".join(t.parents) if t.parents else "root"
+        detail = f"p={prob:.1%}  " if strategy == "dgm" else ""
+        if by is not None:
+            detail = f"{by}={t.result.metrics[by]!r}  "
         lines.append(
-            f"  {t.id}  score={t.score:.4f}  ch={ch}  p={prob:.1%}  parent={par}  "
+            f"  {t.id}  score={t.score:.4f}  ch={ch}  {detail}parent={par}  "
             f"loc={t.loc}  {t.hypothesis[:60]}"
         )
     return "\n".join(lines)

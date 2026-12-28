@@ -45,6 +45,34 @@ def test_new_task_and_init_run(tmp_path: Path) -> None:
     assert view.gallery() == []
 
 
+def test_research_guidance_and_sampling(tmp_path: Path, capsys) -> None:
+    task = new_task(tmp_path / "task", direction="minimize")
+    run = tmp_path / "run"
+    exp = init_run(run, task_dir=task)
+    assert exp.archive.best.score == 2.0
+    agents = text(run / "AGENTS.md")
+    assert "same session" in agents and "autoclimb sample" in agents
+    skill = Path("skills/autoresearch/SKILL.md")
+    instructions = text(run / ".agents" / skill)
+    assert instructions == text(run / ".claude" / skill)
+    assert "diverse --by" in instructions and "--parent root" in instructions
+
+    args = ["sample", "--run", str(run), "--strategy", "diverse"]
+    assert cli_main([*args, "--by", "min_case"]) == 0
+    output = capsys.readouterr().out
+    assert "min_case=0.0" in output and " p=" not in output
+    assert cli_main([*args, "--by", "unknown"]) == 1
+    assert "unknown" in capsys.readouterr().err
+    assert cli_main(["sample", "--run", str(run), "--strategy", "underexplored"]) == 0
+    assert exp.archive.status().evals_used == 0
+
+    path = exp.archive.checkout("best", run / "work" / "new")
+    path.write_text("def solve(x): return x*x\n")
+    assert cli_main(["submit", str(path), "--parent", "root", "--run", str(run)]) == 0
+    assert exp.archive.best.score == 0.0
+    assert exp.archive.best.parents == ()
+
+
 def test_gradio_project_panel(tmp_path: Path):
     gr = pytest.importorskip("gradio")
     from autoclimb.ui.dashboard import _details

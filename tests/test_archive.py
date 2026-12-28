@@ -7,9 +7,51 @@ from pathlib import Path
 
 import pytest
 
-from autoclimb import Experiment, FileArchive, Rejected, Trial, init_run, sample
+from autoclimb import Experiment, FileArchive, Rejected, Result, Trial, init_run, sample
 from autoclimb.archive import per_case_stats
+from autoclimb.core.artifact import Artifact
 from autoclimb.formatting import format_archive, format_diff, format_info
+
+
+@pytest.mark.parametrize("direction,sign", [("maximize", 1), ("minimize", -1)])
+def test_diverse_selection(direction, sign):
+    def trial(i, score, cases, family=None, parents=()):
+        return Trial(
+            f"e{i:03d}",
+            Artifact(Path("solution.py"), str(i)),
+            Result.success(
+                sign * score,
+                per_case={c: sign * x for c, x in cases.items()},
+                metrics={} if family is None else {"family": family},
+            ),
+            parents=parents,
+        )
+
+    leader = trial(0, 10, {"a": 1000, "b": 0, "c": 0})
+    similar = trial(1, 9, {"a": 990, "b": 0, "c": 0}, "x", ("e000",))
+    large = trial(2, 8, {"a": 900, "b": 500, "c": 0}, "x")
+    specialist = trial(3, 7, {"a": 0, "b": 200, "c": 1}, "y")
+    trials = [leader, similar, large, specialist]
+
+    def picks(**kwargs):
+        return [p.trial for p in sample(trials, direction, **kwargs)]
+
+    # Although case b has larger units, the specialist covers c and part of b.
+    assert picks(strategy="diverse") == [leader, specialist]
+    assert picks(strategy="diverse", k=8) == [leader, specialist, large, similar]
+    assert picks(strategy="underexplored") == [similar, large]
+    assert picks(strategy="greedy") == [leader, similar]
+    assert picks(strategy="diverse", by="family", k=4) == [similar, specialist]
+    with pytest.raises(ValueError, match="missing"):
+        picks(strategy="diverse", by="missing")
+    with pytest.raises(ValueError, match="--strategy diverse"):
+        picks(strategy="greedy", by="family")
+    with pytest.raises(ValueError, match="positive"):
+        picks(strategy="diverse", k=0)
+
+    # Incomparable cases aren't silently treated as zero scores.
+    trials.append(trial(4, 1, {"other": 0}))
+    assert picks(strategy="diverse") == picks(strategy="underexplored")
 
 
 def _make_synthetic_task(

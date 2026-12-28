@@ -10,17 +10,29 @@ context: []
 
 # Task: {name}
 
-Describe the exact problem you want the research agent to solve here.
+**{direction}** the score returned by `evaluate.py`. The included example
+measures how closely a numeric function approximates the square of its input.
 
-## Artifact
-- Only evolve `{artifact}` (single file or directory).
-- Optional: wrap immutable scaffolding with `# EVOLVE-BLOCK-START` and `# EVOLVE-BLOCK-END` if you want the runner to reject edits outside marked regions for free.
+## Interface
 
-## Objective
-- Direction: **`{direction}`** `score` returned by `evaluate.py`.
-- Run `{cli} status` for the remaining budget. The starter baseline is free.
+The editable artifact is `{artifact}`. In this example the evaluator imports it
+as a Python module and calls `solve(x: float) -> float`. Return a finite number.
+`{cli} submit --check <path>` tests loading and a sample call, not the score.
 
-## Rules & Constraints
-- Do NOT edit `evaluate.py`, `program.md`, or anything inside `archive/`.
-- Do NOT run `{cli} holdout` during the search loop — reserve it for final verification after stopping.
-- List any allowed libraries, hardware constraints, determinism requirements, or secondary metrics here.
+## Scoring and evidence
+
+Each `per_case` entry is `{error_sign} * abs(solve(x) - x*x)`. The score is the
+mean of these entries; `min_case` is the smallest. Only `score` ranks trials.
+`{cli} archive <ref>` shows the recorded results.
+
+## Constraints
+
+The `timeout` above is in seconds per evaluation. Leave `holdout` to the
+supervisor. Never edit the evaluator or archive.
+
+<!-- Task authors: replace the example above with the real contract. Document
+input/output types, units, lifecycle, available APIs, data and offline tools.
+Specify scoring, failure conditions, runtime, dependencies and allowed resources.
+If applicable, describe comparable per_case keys and categorical or binned
+metrics usable with sample --strategy diverse --by METRIC. Describe what can
+be measured, not which algorithms to try. -->

@@ -43,6 +43,7 @@ def new_task(
         "name": task_name,
         "artifact": artifact,
         "direction": direction,
+        "error_sign": -1 if direction == "maximize" else 1,
         "budget": budget,
         "timeout": timeout,
         "max_parallel_evals": max_parallel_evals,

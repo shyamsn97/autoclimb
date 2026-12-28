@@ -6,10 +6,11 @@ import math
 import random
 from typing import Literal, NamedTuple
 
+from ..core.result import Metric
 from ..core.task import Direction
 from ..core.trial import Trial
 
-Strategy = Literal["dgm", "greedy", "diverse"]
+Strategy = Literal["dgm", "greedy", "underexplored", "diverse"]
 
 
 class Parent(NamedTuple):
@@ -58,6 +59,51 @@ def dgm_weights(
     return out
 
 
+def _metric_elites(ranked: list[Trial], by: str, k: int) -> list[Trial]:
+    """Keep the best trial per measured group, excluding missing measurements."""
+    elites: dict[Metric, Trial] = {}
+    for trial in ranked:
+        if by in trial.result.metrics:
+            elites.setdefault(trial.result.metrics[by], trial)
+    if not elites:
+        raise ValueError(f"No valid trial reports metric {by!r}; check archive <ref>")
+    return list(elites.values())[:k]
+
+
+def _case_coverage(ranked: list[Trial], direction: Direction, k: int) -> list[Trial]:
+    """Greedily extend the leader's coverage, breaking ties by overall score."""
+    # Compare only shared cases. Normalize independently so units don't decide
+    # the selection, and orient all cases so that larger is better.
+    sign = 1 if direction == "maximize" else -1
+    cases = set(ranked[0].result.per_case)
+    for trial in ranked[1:]:
+        cases.intersection_update(trial.result.per_case)
+    profiles: dict[str, list[float]] = {t.id: [] for t in ranked}
+    for case in sorted(cases):
+        values = [sign * t.result.per_case[case] for t in ranked]
+        lo, hi = min(values), max(values)
+        if hi > lo:
+            for trial, value in zip(ranked, values, strict=True):
+                profiles[trial.id].append((value - lo) / (hi - lo))
+
+    if not profiles[ranked[0].id]:
+        return []
+    chosen = [ranked[0]]
+    covered = profiles[ranked[0].id].copy()
+
+    def gain(trial: Trial) -> float:
+        return sum(max(0, x - y) for x, y in zip(profiles[trial.id], covered, strict=True))
+
+    while len(chosen) < k:
+        candidate = max(ranked, key=gain)
+        if gain(candidate) == 0:
+            break
+        chosen.append(candidate)
+        for i, value in enumerate(profiles[candidate.id]):
+            covered[i] = max(covered[i], value)
+    return chosen
+
+
 def sample(
     trials: list[Trial],
     direction: Direction = "maximize",
@@ -65,39 +111,44 @@ def sample(
     k: int = 2,
     strategy: Strategy = "dgm",
     seed: int | None = None,
+    by: str | None = None,
 ) -> list[Parent]:
+    """Suggest parents without changing scores. Only DGM samples randomly.
+
+    Diverse picks extend shared case coverage, then prefer underexplored
+    trials. With `by`, return at most one elite per observed metric value.
+    """
+    if k < 1:
+        raise ValueError("k must be positive")
+    if by is not None and strategy != "diverse":
+        raise ValueError("--by requires --strategy diverse")
     valid = [t for t in trials if t.valid]
     if not valid:
         return []
 
-    weighted = dgm_weights(valid, direction)
-    total_w = sum(w for _, w, _ in weighted) or 1.0
-    if strategy == "greedy":
-        ranked = sorted(
-            weighted,
-            key=lambda item: float(item[0].score or 0.0),
-            reverse=(direction == "maximize"),
-        )
-        return [Parent(t, w / total_w, ch) for t, w, ch in ranked[:k]]
-
-    if strategy == "diverse":
-        # Prefer under-explored strong trials (fewest children first, tie-break by score)
-        ranked = sorted(
-            weighted,
-            key=lambda item: (
-                item[2],
-                -float(item[0].score or 0.0)
-                if direction == "maximize"
-                else float(item[0].score or 0.0),
-            ),
-        )
-        return [Parent(t, w / total_w, ch) for t, w, ch in ranked[:k]]
+    if strategy in ("greedy", "underexplored", "diverse"):
+        ranked = sorted(valid, key=lambda t: t.score or 0.0, reverse=direction == "maximize")
+        counts = children_counts(valid)
+        if strategy == "greedy":
+            picks = ranked[:k]
+        elif by is not None:
+            picks = _metric_elites(ranked, by, k)
+        else:
+            picks = _case_coverage(ranked, direction, k) if strategy == "diverse" else []
+            if len(picks) < k:
+                used = {t.id for t in picks}
+                remaining = sorted(
+                    (t for t in ranked if t.id not in used), key=lambda t: counts[t.id]
+                )
+                picks.extend(remaining[: k - len(picks)])
+        return [Parent(t, 1.0, counts[t.id]) for t in picks]
 
     if strategy != "dgm":
-        raise ValueError(f"unknown sampling strategy: {strategy!r} (expected dgm|greedy|diverse)")
+        raise ValueError(f"unknown sampling strategy: {strategy!r}")
 
     rng = random.Random(seed)
-    pool = list(weighted)
+    pool = dgm_weights(valid, direction)
+    total_w = sum(w for _, w, _ in pool) or 1.0
     chosen: list[Parent] = []
     for _ in range(min(k, len(pool))):
         weights = [w for _, w, _ in pool]

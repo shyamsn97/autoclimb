@@ -4,7 +4,10 @@
 
 A GitHub template and Python library for **autoresearch with external coding harnesses** (`codex exec`, `claude -p`, Cursor, OpenCode, etc.). The research loop uses only the standard library. The Gradio dashboard is optional.
 
-The supervisor defines the task, launches a harness and watches the UI. The research agent chooses parents, edits candidates and submits trials. The library handles evaluation, budgets, snapshots, lineage and previews. No agent orchestrator, daemon or vendor SDK.
+The **task** defines what to measure, the editable interface and the constraints.
+The **coding harness** owns sessions, context, tools and parallelism. The researcher
+chooses what to investigate. **Autoclimb** evaluates submissions, enforces the shared
+budget and records results, snapshots and lineage. It does not launch or reset agents.
 
 ---
 
@@ -83,6 +86,13 @@ codex exec --sandbox workspace-write "Read AGENTS.md and program.md and run auto
 claude -p "Read AGENTS.md and program.md and run autoresearch."
 ```
 
+Keep a researcher in one session across submissions. Use the harness's resume
+feature after an interruption; an archive is not a conversation transcript.
+For parallel research, start independent sessions in the same workspace with
+distinct `--author` names, working directories under `work/`, and separate
+working notes. Share findings in `notes.md`. Each session can submit when ready;
+`max_parallel_evals` limits concurrent grading, not the number of researchers.
+
 ### 4. Watch live & evaluate held-out
 
 ```bash
@@ -107,6 +117,10 @@ Every task is just **3 files** in `tasks/<name>/`:
 1. **`program.md`** — instructions + minimal frontmatter (`artifact`, `direction`, `budget`, `timeout`, `max_parallel_evals`, `context`). `artifact` can be a single file (`solution.py`, `kernel.cu`, `prompt.txt`) or a directory (`src/`). Optional `# EVOLVE-BLOCK-START` / `# EVOLVE-BLOCK-END` markers enforce immutable regions for free.
 2. **`evaluate.py`** — implement `evaluate` and optionally `check` and `render`. No base class or command-line parser needed.
 3. **`<artifact>`** — your starter solution.
+
+Document the task API, input and output semantics, available evidence, limits
+and scoring in `program.md`. Give researchers the information needed to run
+experiments without prescribing algorithms or assigning research topics.
 
 ### Grading contract
 
@@ -210,12 +224,35 @@ official submissions spend budget. Write findings directly in `notes.md`.
 
 - `autoclimb status` — budget used/remaining, best ref & score, valid/failed/rejected counts
 - `autoclimb archive` — leaderboard, children count, and (when `per_case` is returned) **unique case wins, archive oracle gap, and top complementary crossover pairs**
-- `autoclimb sample --k 2` — sample parents via DGM `score_child_prop` (`--strategy dgm|greedy|diverse`)
+- `autoclimb sample --k 2` — suggest parents without spending evaluations (strategies below)
 - `autoclimb archive <ref>` — inspect one trial's metrics, errors and weakest cases; `autoclimb archive --failed` lists repair candidates
 - `autoclimb diff <ref_a> <ref_b>` — unified code diff + per-case gains & regressions
 - `autoclimb checkout best work/idea` — prints the writable path. Each checkout under `work/` remembers the exact parent ID.
 - `autoclimb submit work/idea/solution.py --hypothesis "Place wide pieces first"` — automatic preflight, then official grading. Use `--parent e001,e002` for combinations and `--author` for parallel workers. `autoclimb submit --check [path]` runs only preflight. Rejections are free; failed evaluations count.
 - `autoclimb render <ref>` — generate or reuse saved previews
+
+### Diversity search
+
+Search is optional. Researchers can use any archived trial, combine several
+with `submit --parent e003,e007`, or start independently with `--parent root`.
+The official score always determines the leaderboard.
+
+- `sample --strategy dgm` (default) draws without replacement, favoring high
+  quality and fewer valid children. `--seed` controls these draws.
+- `sample --strategy greedy` returns the best scores.
+- `sample --strategy underexplored` ranks by fewest valid children, breaking
+  ties by score. This is the previous behavior of `diverse`.
+- `sample --strategy diverse --k 4` selects complementary results. For cases
+  common to all valid trials, scale each observed range from worst (0) to best
+  (1), ignoring constants. Starting at the leader, add the trial that most
+  improves the sum of the best case scores covered so far. Ties favor score.
+  If cases are unavailable or no further gains exist, fill remaining slots
+  using `underexplored`. Case coverage does not prove different implementations.
+- `sample --strategy diverse --by family --k 4` instead returns the highest
+  ranked trial per distinct `Result.metrics["family"]` value, up to four groups.
+  The evaluator defines the metric. Use categorical values or meaningful bins,
+  not raw continuous measurements. Trials missing the metric are skipped;
+  an unknown metric is an error. Groups are derived from existing records.
 
 ---
 

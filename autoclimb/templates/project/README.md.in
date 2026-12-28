@@ -20,7 +20,18 @@ uv run {cli} init runs/first
 codex exec -C runs/first --sandbox workspace-write "Run autoresearch."
 ```
 
-Use any coding agent in `runs/first` instead of Codex. Monitor in another terminal:
+Use any coding harness in `runs/first`. It owns session memory and concurrency;
+keep each researcher in one session across submissions. Parallel researchers
+use distinct `work/<author>/` directories and `--author` names. They share
+the verified archive and evaluation budget.
+
+Document the editable API, available evidence and constraints in `program.md`.
+The researcher chooses the approach. From the workspace, `{cli} sample --strategy diverse`
+suggests parents with complementary case scores, falling back to less explored
+trials. Add `--by METRIC` to get one best trial per observed evaluator metric
+value instead. Neither affects official scores.
+
+Monitor in another terminal:
 
 ```bash
 uv run --extra ui {cli} ui runs/

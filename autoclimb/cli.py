@@ -7,9 +7,9 @@ import json
 import shlex
 import sys
 from dataclasses import asdict
-from typing import Any
+from typing import Any, get_args
 
-from .archive import FileArchive
+from .archive import FileArchive, Strategy
 from .core.experiment import Experiment, Rejected
 from .formatting import (
     format_archive,
@@ -150,7 +150,7 @@ def _cmd_archive(args: argparse.Namespace) -> int:
 
 
 def _cmd_sample(args: argparse.Namespace) -> int:
-    print(format_sample(args.run, k=args.k, strategy=args.strategy, seed=args.seed))
+    print(format_sample(args.run, k=args.k, strategy=args.strategy, seed=args.seed, by=args.by))
     return 0
 
 
@@ -262,7 +262,10 @@ def build_parser(project: Project = DEFAULT_PROJECT) -> argparse.ArgumentParser:
         "--check", action="store_true", help="only preflight; no evaluation or submission"
     )
     p_sub.add_argument(
-        "--parent", action="append", default=None, help="parent ref(s), e.g. e003 or e003,e007"
+        "--parent",
+        action="append",
+        default=None,
+        help="parent ref(s): e003, e003,e007 or root for an independent start",
     )
     p_sub.add_argument(
         "--hypothesis", default="", help="one-line description of what changed and why"
@@ -289,11 +292,25 @@ def build_parser(project: Project = DEFAULT_PROJECT) -> argparse.ArgumentParser:
     p_arc.set_defaults(func=_cmd_archive)
 
     p_smp = sub.add_parser(
-        "sample", help="sample parent trial(s) via DGM score_child_prop (0 evals)"
+        "sample",
+        help="suggest parents from the verified archive (0 evals)",
+        description="Suggest parents without changing the score, budget or archive.",
     )
-    p_smp.add_argument("--k", type=int, default=2)
-    p_smp.add_argument("--strategy", choices=["dgm", "greedy", "diverse"], default="dgm")
-    p_smp.add_argument("--seed", type=int, default=None)
+    p_smp.add_argument("--k", type=int, default=2, help="maximum number of parents (default: 2)")
+    p_smp.add_argument(
+        "--strategy",
+        choices=get_args(Strategy),
+        default="dgm",
+        help="dgm: weighted by score and child count (default); greedy: best scores; "
+        "underexplored: fewest children; diverse: complementary normalized case scores, "
+        "then underexplored, or one best trial per --by group",
+    )
+    p_smp.add_argument(
+        "--by",
+        metavar="METRIC",
+        help="with diverse, group by exact evaluator metric value; skip missing values",
+    )
+    p_smp.add_argument("--seed", type=int, default=None, help="random seed for dgm")
     p_smp.add_argument("--run", default=".")
     p_smp.set_defaults(func=_cmd_sample)
 

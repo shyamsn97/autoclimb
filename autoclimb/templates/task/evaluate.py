@@ -46,7 +46,7 @@ def check(candidate: Path) -> str | None:
 
 
 def evaluate(candidate: Path, output_dir: Path, split: Split = "official") -> Result:
-    """Maximize negative absolute error against x squared."""
+    """Score the approximation to x squared for the {direction} objective."""
     mod = _load_module(candidate)
     cases = [0.0, 1.0, 2.0, 3.0] if split == "official" else [0.5, 1.5, 2.5, 3.5]
 
@@ -54,7 +54,7 @@ def evaluate(candidate: Path, output_dir: Path, split: Split = "official") -> Re
     for idx, x in enumerate(cases):
         y = float(mod.solve(x))
         # Replace with your real objective!
-        per_case[f"case_{{idx}}"] = -abs(y - (x * x))
+        per_case[f"case_{{idx}}"] = {error_sign} * abs(y - (x * x))
 
     score = sum(per_case.values()) / len(per_case)
     return Result.success(
